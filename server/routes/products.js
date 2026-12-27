@@ -12,13 +12,15 @@ router.get('/', [
 	query('featured').optional().isBoolean(),
 	query('page').optional().isInt({ min: 1 }),
 ], validate, productController.listProducts);
+router.get('/admin', protect, authorize('admin'), productController.listAdminProducts);
 router.get('/:id', [param('id').isMongoId()], validate, productController.getProduct);
 
 // admin routes
 router.post('/', protect, authorize('admin'), [
-	body('name').notEmpty(),
-	body('sku').notEmpty(),
-	body('price').isNumeric(),
+	body('name').optional().isString(),
+	body('sku').optional().isString(),
+	body('price').optional().isNumeric(),
+	body('status').optional().isIn(['draft', 'published']),
 	body('category').optional().isMongoId(),
 	body('salePrice').optional().isNumeric(),
 	body('stock').optional().isInt({ min: 0 }),
@@ -27,13 +29,14 @@ router.post('/', protect, authorize('admin'), [
 
 router.put('/:id', protect, authorize('admin'), [
 	param('id').isMongoId(),
-	body('name').optional().notEmpty(),
-	body('sku').optional().notEmpty(),
+	body('name').optional().isString(),
+	body('sku').optional().isString(),
 	body('price').optional().isNumeric(),
 	body('category').optional().isMongoId(),
 	body('salePrice').optional().isNumeric(),
 	body('stock').optional().isInt({ min: 0 }),
 	body('homePageOrder').optional().isInt({ min: 0 }),
+	body('status').optional().isIn(['draft', 'published']),
 ], validate, productController.updateProduct);
 router.delete('/:id', protect, authorize('admin'), [param('id').isMongoId()], validate, productController.deleteProduct);
 

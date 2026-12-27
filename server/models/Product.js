@@ -1,11 +1,16 @@
 const mongoose = require('mongoose');
 
+function listingFieldRequired() {
+  const status = typeof this.get === 'function' ? this.get('status') : this.status;
+  return status !== 'draft';
+}
+
 const productSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, index: true },
+    name: { type: String, required: listingFieldRequired, index: true },
     slug: { type: String, index: true, unique: true, sparse: true },
     shortDescription: { type: String },
-    sku: { type: String, required: true, unique: true, index: true },
+    sku: { type: String, required: listingFieldRequired, unique: true, index: true },
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
     // Amazon-style browse hierarchy. The existing category relation is retained
     // for backward compatibility with already-seeded products.
@@ -13,7 +18,7 @@ const productSchema = new mongoose.Schema(
     productCategory: { type: String, trim: true, index: true },
     subcategory: { type: String, trim: true, index: true },
     description: { type: String },
-    price: { type: Number, required: true, min: 0 },
+    price: { type: Number, required: listingFieldRequired, min: 0 },
     salePrice: { type: Number, min: 0 },
     discountPrice: { type: Number, min: 0 },
     stock: { type: Number, default: 0, min: 0 },
@@ -29,6 +34,7 @@ const productSchema = new mongoose.Schema(
     bestseller: { type: Boolean, default: false },
     homePageOrder: { type: Number, min: 0, default: 0, index: true },
     active: { type: Boolean, default: true },
+    status: { type: String, enum: ['draft', 'published'], default: 'published', index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     rating: { type: Number, min: 0, max: 5, default: 0 },
     numReviews: { type: Number, min: 0, default: 0 },

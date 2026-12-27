@@ -38,7 +38,7 @@ describe('Negative API cases', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  test('product create validation fails with missing fields', async () => {
+  test('product drafts can be saved incomplete but remain hidden until completed', async () => {
     // create admin
     const hashed = await require('bcryptjs').hash('Admin123!', 10);
     await User.create({ name: 'Admin', email: 'admin@test.local', password: hashed, role: 'admin' });
@@ -48,6 +48,34 @@ describe('Negative API cases', () => {
 
     const res = await request(server).post('/api/products').set('Authorization', `Bearer ${token}`).send({});
     expect(res.statusCode).toBe(400);
+
+    const draftResponse = await request(server)
+      .post('/api/products')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Work in progress', status: 'draft' });
+    expect(draftResponse.statusCode).toBe(201);
+    expect(draftResponse.body.data.status).toBe('draft');
+
+    const updatedDraft = await request(server)
+      .put(`/api/products/${draftResponse.body.data._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: '', sku: '', status: 'draft' });
+    expect(updatedDraft.statusCode).toBe(200);
+    expect(updatedDraft.body.data.status).toBe('draft');
+
+    const adminListings = await request(server).get('/api/products/admin').set('Authorization', `Bearer ${token}`);
+    expect(adminListings.body.data.products.map((product) => product._id)).toContain(draftResponse.body.data._id);
+
+    const publicListing = await request(server).get('/api/products');
+    expect(publicListing.body.data.products.map((product) => product._id)).not.toContain(draftResponse.body.data._id);
+    const publicDetails = await request(server).get(`/api/products/${draftResponse.body.data._id}`);
+    expect(publicDetails.statusCode).toBe(404);
+
+    const publishIncompleteDraft = await request(server)
+      .put(`/api/products/${draftResponse.body.data._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'published' });
+    expect(publishIncompleteDraft.statusCode).toBe(400);
   });
 
   test('order creation fails when cart is empty', async () => {

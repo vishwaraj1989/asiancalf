@@ -34,7 +34,7 @@ exports.listProducts = async (req, res, next) => {
     const limit = parseInt(req.query.limit) || 12;
     const skip = (page - 1) * limit;
 
-    const filter = { active: true };
+    const filter = { active: true, status: { $ne: 'draft' } };
     const clauses = [];
     if (req.query.category) {
       const selectedCategory = await Category.findById(req.query.category).lean();
@@ -100,10 +100,22 @@ exports.listProducts = async (req, res, next) => {
   }
 };
 
+exports.listAdminProducts = async (req, res, next) => {
+  try {
+    const products = await Product.find({})
+      .populate('category')
+      .sort({ updatedAt: -1 })
+      .lean();
+    res.json({ success: true, data: { products } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.getProduct = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id).populate('category');
-    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    if (!product || product.status === 'draft') return res.status(404).json({ success: false, message: 'Product not found' });
     res.json({ success: true, data: product });
   } catch (err) {
     next(err);
@@ -112,10 +124,11 @@ exports.getProduct = async (req, res, next) => {
 
 exports.createProduct = async (req, res, next) => {
   try {
+    const status = req.body.status === 'draft' ? 'draft' : 'published';
     const payload = {
-      name: req.body.name,
-      sku: req.body.sku,
-      price: Number(req.body.price),
+      name: req.body.name || undefined,
+      sku: req.body.sku || (status === 'draft' ? `DRAFT-${new Product()._id}` : undefined),
+      price: req.body.price !== undefined && req.body.price !== '' ? Number(req.body.price) : undefined,
       salePrice: req.body.salePrice ? Number(req.body.salePrice) : undefined,
       stock: req.body.stock !== undefined ? Number(req.body.stock) : undefined,
       category: req.body.category,
@@ -131,14 +144,15 @@ exports.createProduct = async (req, res, next) => {
       bestseller: req.body.bestseller,
       homePageOrder: req.body.homePageOrder !== undefined ? Number(req.body.homePageOrder) : undefined,
       active: req.body.active,
+      status,
       createdBy: req.user.id,
     };
 
-    if (!payload.name || !payload.sku || !payload.price) {
+    if (status === 'published' && (!payload.name || !payload.sku || payload.price === undefined)) {
       return res.status(400).json({ success: false, message: 'Missing required fields: name, sku, price' });
     }
 
-    const existing = await Product.findOne({ sku: payload.sku });
+    const existing = payload.sku ? await Product.findOne({ sku: payload.sku }) : null;
     if (existing) return res.status(400).json({ success: false, message: 'SKU must be unique' });
 
     if (payload.category) {
@@ -156,7 +170,7 @@ exports.createProduct = async (req, res, next) => {
 exports.updateProduct = async (req, res, next) => {
   try {
     const updates = {};
-    const fields = ['name', 'sku', 'price', 'salePrice', 'stock', 'homePageOrder', 'category', 'department', 'productCategory', 'subcategory', 'description', 'primaryImage', 'weight', 'brand', 'marketplaceUrl', 'marketplaceUrls', 'featured', 'bestseller', 'active'];
+    const fields = ['name', 'sku', 'price', 'salePrice', 'stock', 'homePageOrder', 'category', 'department', 'productCategory', 'subcategory', 'description', 'primaryImage', 'weight', 'brand', 'marketplaceUrl', 'marketplaceUrls', 'featured', 'bestseller', 'active', 'status'];
     fields.forEach((field) => {
       if (req.body[field] !== undefined) {
         updates[field] = field === 'price' || field === 'salePrice' || field === 'stock' || field === 'homePageOrder' || field === 'weight'
@@ -164,6 +178,7 @@ exports.updateProduct = async (req, res, next) => {
           : req.body[field];
       }
     });
+    if (updates.sku === '') delete updates.sku;
 
     if (updates.sku) {
       const existing = await Product.findOne({ sku: updates.sku, _id: { $ne: req.params.id } });
@@ -173,6 +188,15 @@ exports.updateProduct = async (req, res, next) => {
     if (updates.category) {
       const category = await Category.findById(updates.category);
       if (!category) return res.status(400).json({ success: false, message: 'Category not found' });
+    }
+
+    if (updates.status === 'published') {
+      const current = await Product.findById(req.params.id);
+      if (!current) return res.status(404).json({ success: false, message: 'Product not found' });
+      const sku = updates.sku || current.sku;
+      if (!(updates.name || current.name) || !sku || sku.startsWith('DRAFT-') || (updates.price === undefined && current.price === undefined)) {
+        return res.status(400).json({ success: false, message: 'Name, SKU, and price are required to publish a product.' });
+      }
     }
 
     const product = await Product.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });

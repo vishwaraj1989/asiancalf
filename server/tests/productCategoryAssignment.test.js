@@ -70,6 +70,7 @@ describe('category-only assignment', () => {
     await productController.listProducts(req, res, next);
 
     const mongoFilter = Product.countDocuments.mock.calls[0][0];
+    expect(mongoFilter.$and[0]).toEqual({ active: true, status: { $ne: 'draft' } });
     const categoryOr = mongoFilter.$and[1].$or;
     expect(categoryOr).toContainEqual({ category: category._id });
     expect(categoryOr.find((clause) => clause.productCategory).productCategory.test('home   & living')).toBe(true);
